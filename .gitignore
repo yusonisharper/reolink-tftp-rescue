@@ -1,0 +1,8 @@
+__pycache__/
+build/
+blob_arm32.*
+blob_arm64.*
+*.pak
+*.paks
+*.zip
+*.json
