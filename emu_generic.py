@@ -508,12 +508,27 @@ def main():
     spk = reopkg.Package(stock)
     results = []
 
-    def scenario(name, served, expect, big=False, bd='exact', faults=(), expect_parts=None, ref=None):
+    def scenario(name, served, expect, big=False, bd='exact', faults=(), expect_parts=None, ref=None, twice=False):
         t0 = time.time()
         e = Emu(raw, c, ub.arch, fdt_mem, big=big, bd_mode=bd, faults=faults)
         st = e.run(served)
         ok = True
         why = []
+        if twice:     # same package again on the flash it just wrote: non-UBI images on NAND / eMMC are skipped
+            first = e
+            e = Emu(raw, c, ub.arch, fdt_mem, big=big, bd_mode=bd)
+            e.flash = first.flash
+            st = e.run(served)
+            sp = reopkg.Package(served)
+            for n, _, _ in c['parts']:
+                sec = sp.get(n)
+                if not sec:
+                    continue
+                skipped = any(x.startswith(f'rescue-same-{n}-') for x in e.status)
+                want = c['flash'] != 1 and sec.data[:4] != b'UBI#'
+                if skipped != want:
+                    ok = False
+                    why.append(f'{n}: skipped={skipped}, expected {want}')
         if 'fault' in st:
             ok = False
             why.append(st['fault'])
@@ -568,6 +583,7 @@ def main():
     scenario('small, bd bank loose', small_stock, 'ok', bd='loose')
     scenario('small, bd bank not found', small_stock, 'ok', bd='none')
     scenario('small, write error then retry', small_stock, 'ok', faults=('write',))
+    scenario('small, same package twice (skip)', small_stock, 'ok', twice=True)
     scenario('small, read-back mismatch then retry', small_stock, 'ok', faults=('readback',))
     k = spk.get('kernel')
     scenario('damaged byte (CRC)', corrupt(small_stock, len(small_stock) - 100), 'err-crc')
@@ -585,6 +601,7 @@ def main():
     if not quick:
         scenario('full stock package', stock, 'ok', big=True)
         scenario('full injected package', injected, 'ok', big=True)
+        scenario('full stock package twice (skip)', stock, 'ok', big=True, twice=True)
     bad = [n for n, ok in results if not ok]
     print(f'RESULT {"PASS" if not bad else "FAIL"} ({len(results) - len(bad)}/{len(results)})')
     sys.exit(1 if bad else 0)

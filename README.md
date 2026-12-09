@@ -29,12 +29,15 @@ On every boot, before the normal boot command (`nvt_boot`) runs, the rescue code
    layout (every image must have this camera's flash offset and partition size), SoC in the device
    tree, kernel format.
 3. writes kernel, rootfs, app / ai and fdt, reads each one back and compares it. A failed write is
-   retried up to three times.
+   retried up to three times. Images that are already on the flash are not written again: NOR
+   (`sf update`) skips unchanged sectors; on NAND and eMMC a non-UBI image (kernel, fdt, ai, raw
+   squashfs) is read back first and skipped if identical. UBI images are always rewritten, because UBI
+   changes its partition at run time and the uncompared rest of the partition may be what is broken.
 4. boots the new firmware.
 
 loader, uboot, atf and the settings partitions (para, ...) are never written, so the rescue stays in
 place after every recovery. After the package arrives, the camera reports its progress as TFTP
-read requests (`rescue-got-v5-...`, `rescue-write-kernel-...`, `rescue-done-ok-...`).
+read requests (`rescue-got-v6-...`, `rescue-write-kernel-...`, `rescue-done-ok-...`).
 `tftp_rescue_server.py` prints these, so you can follow the recovery without UART.
 
 Any TFTP server works if the file is renamed to `firmware.pak`. The bundled server saves the rename,
@@ -99,9 +102,10 @@ and `--version` prints the version.
 
 | report | meaning |
 |---|---|
-| `got-v5-<size>-<addr>` | file received; `v5` is the camera's rescue version |
+| `got-v6-<size>-<addr>` | file received; `v6` is the camera's rescue version |
 | `checked-<n>` | package accepted, n images will be written |
 | `write-<part>-<len>-<try>` | writing a partition |
+| `same-<part>-<len>` | image already on flash, not written again |
 | `done-ok` | everything written and verified, the camera boots |
 | `done-FAILED` | a partition could not be written after 3 tries; power-cycle and try again |
 | `err-crc`, `err-crc-img` | data damaged (download or file) |
@@ -216,6 +220,7 @@ Scenarios:
 - an oversized file
 - a flash write error and a read-back mismatch, each followed by a retry
 - a `bd_t` layout where the DRAM bank is not found
+- the same package twice (non-UBI images skipped the second time, UBI images rewritten)
 
 ## License
 

@@ -24,7 +24,7 @@ typedef unsigned int u32;
 typedef unsigned char u8;
 typedef unsigned long ulong;          /* pointer sized: 4 bytes on ARM32, 8 on AArch64 */
 
-#define BLOB_VERSION 5                /* reported as "rescue-got-v5-..." */
+#define BLOB_VERSION 6                /* reported as "rescue-got-v6-..." */
 #define CFG_VERSION  1
 
 #define FLASH_NOR  1
@@ -792,6 +792,16 @@ static void rescue_main(struct ub *u)
 	for (i = 0; i < nsec; i++) {
 		const struct cpart *p = secs[i].p;
 		int ok = 0;
+		/* NAND / eMMC: an image already on flash is not written again (NOR: sf update skips equal
+		 * sectors by itself). Never for UBI images: UBI rewrites erase counters and moves blocks at
+		 * run time, and the rest of the partition (not compared) may be what is broken. */
+		if (cfg.flash != FLASH_NOR && secs[i].len >= 4 && rd32(MEM(secs[i].addr, 4)) != 0x23494255u &&
+		    !flash_read(u, p, secs[i].len) &&
+		    mem_eq(MEM(cfg.verify_addr, secs[i].len), MEM(secs[i].addr, secs[i].len), secs[i].len)) {
+			u->printf("rescue: %s already on flash, skipped\n", p->name);
+			report(u, "same", p->name, secs[i].len, 0, 1);
+			continue;
+		}
 		for (try = 0; try < 3 && !ok; try++) {
 			u->printf("rescue: %s -> %x, %x bytes (try %d)\n", p->name, p->off, secs[i].len, try + 1);
 			report(u, "write", p->name, secs[i].len, try + 1, 2);

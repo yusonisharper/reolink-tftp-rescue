@@ -27,7 +27,8 @@ import struct
 import sys
 import time
 
-SERVER_VERSION = '2.1 (2026-12-09)'
+SERVER_VERSION = '2.2 (2026-12-09)'
+# 2.2  status "same" (rescue v6 skips images already on NAND / eMMC)
 # 2.1  size guards removed: rescue U-Boots with the download limit stop an oversized transfer themselves
 #      (err-download); only the oldest per-board builds hang on files larger than their 26 MiB buffer
 # 2.0  generic rescue support: all four package formats recognised, camera rescue version shown
@@ -228,6 +229,7 @@ STATUS_TEXT = {
     'got': 'camera received the file (size, RAM address)',
     'checked': 'package accepted (sections to write)',
     'write': 'writing (bytes, try)',
+    'same': 'image already on flash, not written again (bytes)',
     'done-ok': 'ALL SECTIONS WRITTEN AND VERIFIED - camera boots the new firmware',
     'done-FAILED': 'FLASH NOT COMPLETE - power-cycle the camera to retry (keep this server running: --keep)',
     'info-nolimit': 'note: rescue could not limit the download size in U-Boot (bd_t bank not found)',
