@@ -63,16 +63,17 @@ the firmware safely, it prints `REFUSED: <reason>` and writes nothing.
 |---|---|
 | `--cam-ip`, `--server-ip` | other addresses for the rescue (default: U-Boot's `192.168.1.99` / `192.168.1.11`) |
 | `--file` | file name the camera asks for (default `firmware.pak`) |
-| `--fwver`, `--keep-fwver`, `--uboot-ver` | PAKS only: version strings, see below |
+| `--fwver`, `--keep-fwver`, `--uboot-ver` | PAKS only: version strings (e.g. `--fwver v3.0.0.4315_2612090000`), see below |
 | `--json out.json` | write all analysis results and addresses to a file |
 
 Install the result once, like a normal firmware update.
 
 - Classic `.pak`: the camera's updater writes every section, U-Boot included.
 - `.paks`: the updater skips any section whose version equals the installed one, and refuses a
-  package whose firmware version equals the installed one. The injector therefore raises the uboot
-  section version by 1, and replaces the `_YYMMDDHHMM` suffix of the firmware version with the
-  current time.
+  package whose version equals the installed one (the Reolink client reports "identical with the
+  current version"). The injector therefore raises the uboot section version by 1, and changes the
+  firmware version `v3.0.0.<build>_<YYMMDDHHMM>` to `<build + 1>_<now>`, in the package header and in
+  the app section. The camera still reports the version stored inside its app partition afterwards.
 
 A later firmware update that carries its own uboot section replaces the rescue U-Boot. Inject that
 firmware too if you want to keep the rescue.

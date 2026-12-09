@@ -38,7 +38,7 @@ import nvtfdt      # noqa: E402
 import reopkg      # noqa: E402
 import ubootan     # noqa: E402
 
-INJECTOR_VERSION = '1.0 (2026-12-09)'
+INJECTOR_VERSION = '1.1 (2026-12-09)'
 
 # sections the rescue never writes (boot chain, settings, scratch)
 NEVER_WRITE = {'loader', 'uboot', 'u-boot', 'uboot1', 'uboot2', 'atf', 'bl31', 'tee', 'teeos', 'optee', 'spl',
@@ -682,19 +682,28 @@ class Injector:
             s.ver = old + '.r'
         if s.ver == old:
             raise InjectError('uboot section version unchanged')
-        # firmware version: the updater refuses a package equal to the installed version
+        # firmware version: Reolink's clients refuse a package "identical with the current version". Seen
+        # 12-2026 with only the date suffix changed: the app section still carried the old string (stock
+        # packages have app section version == firmware version). So by default the build number goes up
+        # by one, the date suffix becomes now, and the app section gets the same string.
         oldfw = pk.fwver
         if self.a.fwver:
             pk.fwver = self.a.fwver
         elif not self.a.keep_fwver:
             stamp = time.strftime('%y%m%d%H%M')
-            m = re.match(r'(.*_)(\d{10})$', oldfw)
-            pk.fwver = m.group(1) + stamp if m else oldfw
-            if pk.fwver == oldfw:
-                self.warning('firmware version unchanged (no _YYMMDDHHMM suffix); the camera may refuse to install '
-                             'it over the same version (use --fwver)')
+            m = re.match(r'(.*?)(\d+)_(\d{10})$', oldfw)
+            if m:
+                pk.fwver = f'{m.group(1)}{int(m.group(2)) + 1}_{stamp}'
+            else:
+                self.warning('firmware version has no <build>_<YYMMDDHHMM> ending, left unchanged; the client may '
+                             'refuse it as identical (use --fwver)')
+        app = self.pk.get('app')
+        if app and app.ver == oldfw and pk.fwver != oldfw:
+            app.ver = pk.fwver
         self.note(f'PAKS versions: uboot section {old} -> {s.ver} (the updater skips sections whose version equals '
-                  f'the installed one), firmware {oldfw} -> {pk.fwver}')
+                  f'the installed one), firmware {oldfw} -> {pk.fwver}'
+                  + (', app section version likewise' if app and app.ver == pk.fwver != oldfw else '')
+                  + '. The camera itself keeps reporting the version stored inside its app partition.')
 
     def run(self, path, out):
         self.read_package(path)
@@ -748,7 +757,7 @@ def main():
     ap.add_argument('--cam-ip', default='', help='camera IP during the rescue (default: U-Boot env, 192.168.1.99)')
     ap.add_argument('--server-ip', default='', help='TFTP server IP (default: U-Boot env, 192.168.1.11)')
     ap.add_argument('--uboot-ver', help='PAKS: uboot section version (default: original + 1)')
-    ap.add_argument('--fwver', help='PAKS: firmware version string (default: date suffix set to now)')
+    ap.add_argument('--fwver', help='PAKS: firmware (and app section) version string (default: build + 1, date = now)')
     ap.add_argument('--keep-fwver', action='store_true', help='PAKS: keep the firmware version string')
     ap.add_argument('--force-raw-uboot', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--json', help='write the injection details to this JSON file')
